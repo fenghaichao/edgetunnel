@@ -1,8 +1,26 @@
-name = "v20251104"
+name = "edgetunnel"
 main = "_worker.js"
-compatibility_date = "2025-11-04"
+compatibility_date = "2026-04-14"
+workers_dev = false
 keep_vars = true
 
-#[[kv_namespaces]]
-#binding = "KV"			#KV绑定名默认不可修改
-#id = ""				#KV数据库id
+[[kv_namespaces]]
+binding = "KV"
+id = "ffccf61dd53944819e5b026a8c993ae1"
+
+# 自定义域名（推荐：会自动创建 67 的 DNS 记录与证书）
+[[routes]]
+pattern = "67.cscfcc.cc.cd"
+custom_domain = true
+
+# 备选：若改用普通 Worker Route，可注释上面的 [[routes]] 并启用下面配置，
+# 同时手动为 67.cscfcc.cc.cd 建立代理 DNS 记录（zone id 见下）：
+# [[routes]]
+# pattern = "67.cscfcc.cc.cd/*"
+# zone_id = "add42d2a333484d5c258d138cba3e97d"
+
+[secrets]
+required = [ "ADMIN" ]
+
+# 部署前执行 `npx wrangler secret put ADMIN`，填入原 Pages 项目的 ADMIN 值；
+# 不要把 ADMIN 明文写进仓库。KV 复用原命名空间，不要新建库，避免破坏 config.json 等数据。
