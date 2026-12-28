@@ -1,4 +1,4 @@
-name = "edgetunnel"
+name = "edgetunnel-67"
 main = "_worker.js"
 compatibility_date = "2026-04-14"
 workers_dev = false
