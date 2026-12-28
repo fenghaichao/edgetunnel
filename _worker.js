@@ -357,6 +357,7 @@ export default {
 						if (订阅类型 === 'mixed') {
 							const TLS分片参数 = config_JSON.TLS分片 == 'Shadowrocket' ? `&fragment=${encodeURIComponent('1,40-60,30-50,tlshello')}` : config_JSON.TLS分片 == 'Happ' ? `&fragment=${encodeURIComponent('3,1,tlshello')}` : '';
 							let 完整优选IP = [], 其他节点LINK = '', 反代IP池 = [];
+							const 默认节点国家 = 作为优选订阅生成器 ? null : 解析节点默认国家(request, url);
 
 							if (!url.searchParams.has('sub') && config_JSON.优选订阅生成.local) { // 本地生成订阅
 								const 完整优选列表 = config_JSON.优选订阅生成.本地IP库.随机IP ? (
@@ -406,6 +407,7 @@ export default {
 							const ECHLINK参数 = config_JSON.ECH ? `&ech=${encodeURIComponent((config_JSON.ECHConfig.SNI ? config_JSON.ECHConfig.SNI + '+' : '') + config_JSON.ECHConfig.DNS)}` : '';
 							const isLoonOrSurge = ua.includes('loon') || ua.includes('surge');
 							const { type: 传输协议, 路径字段名, 域名字段名 } = 获取传输协议配置(config_JSON);
+							if (其他节点LINK) 其他节点LINK = 为订阅链接添加国家标签(其他节点LINK, 默认节点国家);
 							订阅内容 = 其他节点LINK + 完整优选IP.map(原始地址 => {
 								// 统一正则: 匹配 域名/IPv4/IPv6地址 + 可选端口 + 可选备注
 								// 示例:
@@ -445,6 +447,9 @@ export default {
 								}
 								if (isLoonOrSurge) 完整节点路径 = 完整节点路径.replace(/,/g, '%2C');
 
+								const 节点国家代码 = 获取节点国家代码({ 备注: 节点备注, 原始备注: match[3] || '', 路径: 完整节点路径, 默认国家: 默认节点国家 });
+								节点备注 = 添加国家标签到节点备注(节点备注, 节点国家代码);
+
 								if (协议类型 === 'ss' && !作为优选订阅生成器) {
 									if (!config_JSON.SS.TLS) {
 										const TLS端口 = [443, 2053, 2083, 2087, 2096, 8443];
@@ -460,7 +465,8 @@ export default {
 								}
 							}).filter(item => item !== null).join('\n');
 						} else { // 订阅转换
-							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${url.searchParams.get('sub')}` : ''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
+							const 节点国家提示参数 = request.cf?.colo ? `&nodeColo=${encodeURIComponent(request.cf.colo)}` : '';
+							const 订阅转换URL = `${config_JSON.订阅转换配置.SUBAPI}/sub?target=${订阅类型}&url=${encodeURIComponent(url.protocol + '//' + url.host + '/sub?target=mixed&token=' + 今日订阅转换后端专属TOKEN + '&cnIspCode=' + 识别运营商(request) + 节点国家提示参数 + (url.searchParams.has('sub') && url.searchParams.get('sub') != '' ? `&sub=${url.searchParams.get('sub')}` : ''))}&config=${encodeURIComponent(config_JSON.订阅转换配置.SUBCONFIG)}&emoji=${config_JSON.订阅转换配置.SUBEMOJI}&list=${config_JSON.订阅转换配置.SUBLIST}&scv=${config_JSON.跳过证书验证}&xudp=${config_JSON.订阅转换配置.XUDP}&udp=${config_JSON.订阅转换配置.UDP}&tls13=${config_JSON.订阅转换配置.TLS13}&append_type=${config_JSON.订阅转换配置.APPEND_TYPE}&sort=${config_JSON.订阅转换配置.SORT}&expand=${config_JSON.订阅转换配置.EXPAND}`;
 							try {
 								const response = await fetch(订阅转换URL, { headers: { 'User-Agent': 'Subconverter for ' + 订阅类型 + ' edge' + 'tunnel (https://github.com/' + 特征码字典[1] + '/edge' + 'tunnel) Uid/0x' + 本机标识头 + ' Version/' + EDT_版本号 } });
 								if (response.ok) {
@@ -5865,6 +5871,365 @@ async function 读取config_JSON(env, hostname, userID, UA = "Mozilla/5.0", 重�
 
 	config_JSON.加载时间 = (performance.now() - 初始化开始时间).toFixed(2) + 'ms';
 	return config_JSON;
+}
+
+///////////////////////////////////////////////////////节点国家标注///////////////////////////////////////////////////////
+const 国家标注信息表 = {
+	US: ['美国', ['usa', 'united states', 'america', 'los angeles', 'san francisco', 'san jose', 'seattle', 'new york', 'chicago', 'dallas', 'washington', 'miami', 'atlanta', 'denver', 'phoenix', 'las vegas', 'boston', 'houston', 'philadelphia', 'portland', 'san diego', 'salt lake city', 'ashburn', 'newark', '洛杉矶', '旧金山', '圣何塞', '西雅图', '纽约', '芝加哥', '达拉斯', '华盛顿', '迈阿密', '亚特兰大', '丹佛', '凤凰城', '拉斯维加斯', '波士顿', '休斯顿', '费城', '波特兰', '圣迭戈', '盐湖城']],
+	JP: ['日本', ['jpn', 'japan', 'tokyo', 'osaka', 'nagoya', 'fukuoka', '东京', '大阪', '名古屋', '福冈']],
+	SG: ['新加坡', ['sgp', 'singapore', '狮城']],
+	HK: ['香港', ['hkg', 'hong kong', 'hongkong', '香港']],
+	TW: ['台湾', ['twn', 'taiwan', 'taipei', 'kaohsiung', '台北', '高雄', '台湾']],
+	MO: ['澳门', ['macau', 'macao', '澳门']],
+	KR: ['韩国', ['kor', 'south korea', 'korea', 'seoul', 'busan', '首尔', '釜山', '韩国']],
+	GB: ['英国', ['gbr', 'united kingdom', 'england', 'britain', 'london', 'manchester', 'edinburgh', '伦敦', '曼彻斯特', '爱丁堡', '英国']],
+	DE: ['德国', ['deu', 'germany', 'frankfurt', 'munich', 'berlin', 'hamburg', '法兰克福', '慕尼黑', '柏林', '汉堡', '德国']],
+	FR: ['法国', ['fra', 'france', 'paris', 'marseille', 'lyon', '巴黎', '马赛', '里昂', '法国']],
+	NL: ['荷兰', ['nld', 'netherlands', 'holland', 'amsterdam', '阿姆斯特丹', '荷兰']],
+	CA: ['加拿大', ['can', 'canada', 'toronto', 'vancouver', 'montreal', '多伦多', '温哥华', '蒙特利尔', '加拿大']],
+	AU: ['澳大利亚', ['aus', 'australia', 'sydney', 'melbourne', 'brisbane', 'perth', '悉尼', '墨尔本', '布里斯班', '珀斯', '澳大利亚', '澳洲']],
+	IN: ['印度', ['india', 'mumbai', 'new delhi', 'bangalore', 'chennai', '孟买', '新德里', '班加罗尔', '印度']],
+	RU: ['俄罗斯', ['rus', 'russia', 'moscow', 'saint petersburg', '莫斯科', '圣彼得堡', '俄罗斯']],
+	TR: ['土耳其', ['tur', 'turkey', 'turkiye', 'istanbul', 'ankara', '伊斯坦布尔', '安卡拉', '土耳其']],
+	BR: ['巴西', ['bra', 'brazil', 'brasil', 'sao paulo', 'rio de janeiro', '圣保罗', '里约', '巴西']],
+	AR: ['阿根廷', ['arg', 'argentina', 'buenos aires', '布宜诺斯艾利斯', '阿根廷']],
+	MX: ['墨西哥', ['mex', 'mexico', '墨西哥城', '墨西哥']],
+	CL: ['智利', ['chl', 'chile', '圣地亚哥', '智利']],
+	CO: ['哥伦比亚', ['col', 'colombia', 'bogota', '波哥大', '哥伦比亚']],
+	PE: ['秘鲁', ['per', 'peru', '利马', '秘鲁']],
+	ZA: ['南非', ['zaf', 'south africa', 'johannesburg', 'cape town', '约翰内斯堡', '开普敦', '南非']],
+	AE: ['阿联酋', ['are', 'united arab emirates', 'dubai', 'abu dhabi', 'uae', '迪拜', '阿布扎比', '阿联酋']],
+	IL: ['以色列', ['isr', 'israel', 'tel aviv', '特拉维夫', '以色列']],
+	SA: ['沙特阿拉伯', ['sau', 'saudi arabia', 'riyadh', 'jeddah', '利雅得', '吉达', '沙特']],
+	EG: ['埃及', ['egy', 'egypt', 'cairo', '开罗', '埃及']],
+	NG: ['尼日利亚', ['nga', 'nigeria', 'lagos', '拉各斯', '尼日利亚']],
+	KE: ['肯尼亚', ['ken', 'kenya', 'nairobi', '内罗毕', '肯尼亚']],
+	MA: ['摩洛哥', ['mar', 'morocco', '卡萨布兰卡', '摩洛哥']],
+	TH: ['泰国', ['tha', 'thailand', 'bangkok', '曼谷', '泰国']],
+	VN: ['越南', ['vnm', 'vietnam', 'ho chi minh', 'hanoi', '胡志明', '河内', '越南']],
+	MY: ['马来西亚', ['mys', 'malaysia', 'kuala lumpur', '吉隆坡', '马来西亚']],
+	ID: ['印度尼西亚', ['idn', 'indonesia', 'jakarta', '雅加达', '印尼', '印度尼西亚']],
+	PH: ['菲律宾', ['phl', 'philippines', 'manila', '马尼拉', '菲律宾']],
+	NZ: ['新西兰', ['nzl', 'new zealand', 'auckland', '奥克兰', '新西兰']],
+	IT: ['意大利', ['ita', 'italy', 'milan', 'rome', '米兰', '罗马', '意大利']],
+	ES: ['西班牙', ['esp', 'spain', 'madrid', 'barcelona', '马德里', '巴塞罗那', '西班牙']],
+	SE: ['瑞典', ['swe', 'sweden', 'stockholm', '斯德哥尔摩', '瑞典']],
+	CH: ['瑞士', ['che', 'switzerland', 'zurich', 'geneva', '苏黎世', '日内瓦', '瑞士']],
+	PL: ['波兰', ['pol', 'poland', 'warsaw', '华沙', '波兰']],
+	IE: ['爱尔兰', ['irl', 'ireland', 'dublin', '都柏林', '爱尔兰']],
+	AT: ['奥地利', ['aut', 'austria', 'vienna', '维也纳', '奥地利']],
+	BE: ['比利时', ['bel', 'belgium', 'brussels', '布鲁塞尔', '比利时']],
+	DK: ['丹麦', ['dnk', 'denmark', 'copenhagen', '哥本哈根', '丹麦']],
+	NO: ['挪威', ['nor', 'norway', 'oslo', '奥斯陆', '挪威']],
+	FI: ['芬兰', ['fin', 'finland', 'helsinki', '赫尔辛基', '芬兰']],
+	CZ: ['捷克', ['cze', 'czech', 'prague', '布拉格', '捷克']],
+	PT: ['葡萄牙', ['prt', 'portugal', 'lisbon', '里斯本', '葡萄牙']],
+	GR: ['希腊', ['grc', 'greece', 'athens', '雅典', '希腊']],
+	UA: ['乌克兰', ['ukr', 'ukraine', 'kyiv', 'kiev', '基辅', '乌克兰']],
+	RO: ['罗马尼亚', ['rou', 'romania', 'bucharest', '布加勒斯特', '罗马尼亚']],
+	BG: ['保加利亚', ['bgr', 'bulgaria', 'sofia', '索非亚', '保加利亚']],
+	HU: ['匈牙利', ['hun', 'hungary', 'budapest', '布达佩斯', '匈牙利']],
+	RS: ['塞尔维亚', ['srb', 'serbia', 'belgrade', '贝尔格莱德', '塞尔维亚']],
+	HR: ['克罗地亚', ['hrv', 'croatia', 'zagreb', '萨格勒布', '克罗地亚']],
+	SK: ['斯洛伐克', ['svk', 'slovakia', 'bratislava', '布拉迪斯拉发', '斯洛伐克']],
+	SI: ['斯洛文尼亚', ['svn', 'slovenia', 'ljubljana', '斯洛文尼亚']],
+	LT: ['立陶宛', ['ltu', 'lithuania', 'vilnius', '立陶宛']],
+	LV: ['拉脱维亚', ['lva', 'latvia', 'riga', '里加', '拉脱维亚']],
+	EE: ['爱沙尼亚', ['est', 'estonia', 'tallinn', '塔林', '爱沙尼亚']],
+	IS: ['冰岛', ['isl', 'iceland', 'reykjavik', '雷克雅未克', '冰岛']],
+	LU: ['卢森堡', ['lux', 'luxembourg', '卢森堡']],
+	MT: ['马耳他', ['mlt', 'malta', '瓦莱塔', '马耳他']],
+	CY: ['塞浦路斯', ['cyp', 'cyprus', '塞浦路斯']],
+	PK: ['巴基斯坦', ['pak', 'pakistan', 'karachi', 'islamabad', '卡拉奇', '伊斯兰堡', '巴基斯坦']],
+	BD: ['孟加拉国', ['bgd', 'bangladesh', 'dhaka', '达卡', '孟加拉']],
+	LK: ['斯里兰卡', ['lka', 'sri lanka', 'colombo', '科伦坡', '斯里兰卡']],
+	NP: ['尼泊尔', ['npl', 'nepal', 'kathmandu', '加德满都', '尼泊尔']],
+	MM: ['缅甸', ['mmr', 'myanmar', 'yangon', '仰光', '缅甸']],
+	KH: ['柬埔寨', ['khm', 'cambodia', 'phnom penh', '金边', '柬埔寨']],
+	LA: ['老挝', ['lao', 'laos', 'vientiane', '万象', '老挝']],
+	MN: ['蒙古', ['mng', 'mongolia', 'ulaanbaatar', '乌兰巴托', '蒙古']],
+	KZ: ['哈萨克斯坦', ['kaz', 'kazakhstan', 'almaty', '阿斯塔纳', '阿拉木图', '哈萨克斯坦']],
+	UZ: ['乌兹别克斯坦', ['uzb', 'uzbekistan', 'tashkent', '塔什干', '乌兹别克斯坦']],
+	GE: ['格鲁吉亚', ['geo', 'georgia', 'tbilisi', '第比利斯', '格鲁吉亚']],
+	AM: ['亚美尼亚', ['arm', 'armenia', 'yerevan', '埃里温', '亚美尼亚']],
+	AZ: ['阿塞拜疆', ['aze', 'azerbaijan', 'baku', '巴库', '阿塞拜疆']],
+	QA: ['卡塔尔', ['qat', 'qatar', 'doha', '多哈', '卡塔尔']],
+	KW: ['科威特', ['kwt', 'kuwait', '科威特']],
+	BH: ['巴林', ['bhr', 'bahrain', '麦纳麦', '巴林']],
+	OM: ['阿曼', ['omn', 'oman', 'muscat', '马斯喀特', '阿曼']],
+	JO: ['约旦', ['jor', 'jordan', 'amman', '安曼', '约旦']],
+	LB: ['黎巴嫩', ['lbn', 'lebanon', 'beirut', '贝鲁特', '黎巴嫩']],
+	IQ: ['伊拉克', ['irq', 'iraq', 'baghdad', '巴格达', '伊拉克']],
+	IR: ['伊朗', ['irn', 'iran', 'tehran', '德黑兰', '伊朗']],
+	VE: ['委内瑞拉', ['ven', 'venezuela', 'caracas', '加拉加斯', '委内瑞拉']],
+	EC: ['厄瓜多尔', ['ecu', 'ecuador', 'quito', '基多', '厄瓜多尔']],
+	UY: ['乌拉圭', ['ury', 'uruguay', 'montevideo', '蒙得维的亚', '乌拉圭']],
+	PY: ['巴拉圭', ['pry', 'paraguay', 'asuncion', '亚松森', '巴拉圭']],
+	BO: ['玻利维亚', ['bol', 'bolivia', 'la paz', '拉巴斯', '玻利维亚']],
+	PA: ['巴拿马', ['pan', 'panama', '巴拿马城', '巴拿马']],
+	CR: ['哥斯达黎加', ['cri', 'costa rica', 'san jose', '圣何塞', '哥斯达黎加']],
+	GT: ['危地马拉', ['gtm', 'guatemala', '危地马拉城', '危地马拉']],
+	DO: ['多米尼加', ['dom', 'dominican republic', 'santo domingo', '圣多明各', '多米尼加']],
+	PR: ['波多黎各', ['pri', 'puerto rico', 'san juan', '圣胡安', '波多黎各']],
+	JM: ['牙买加', ['jam', 'jamaica', 'kingston', '金斯敦', '牙买加']],
+	CU: ['古巴', ['cub', 'cuba', 'havana', '哈瓦那', '古巴']],
+	CN: ['中国', ['中国大陆']]
+};
+
+const Colo标注映射 = {
+	HKG: 'HK', MFM: 'MO', TPE: 'TW', KHH: 'TW', RMQ: 'TW',
+	NRT: 'JP', HND: 'JP', KIX: 'JP', ITM: 'JP', FUK: 'JP', OKA: 'JP', CTS: 'JP', NGO: 'JP',
+	ICN: 'KR', GMP: 'KR', PUS: 'KR',
+	SIN: 'SG', BKK: 'TH', DMK: 'TH', HKT: 'TH', CNX: 'TH', KUL: 'MY', PEN: 'MY', BKI: 'MY',
+	CGK: 'ID', DPS: 'ID', SUB: 'ID', MNL: 'PH', CEB: 'PH', DVO: 'PH', SGN: 'VN', HAN: 'VN', DAD: 'VN',
+	RGN: 'MM', PNH: 'KH', VTE: 'LA', KTM: 'NP', CMB: 'LK', DAC: 'BD', MLE: 'MV',
+	DEL: 'IN', BOM: 'IN', BLR: 'IN', MAA: 'IN', CCU: 'IN', HYD: 'IN', AMD: 'IN', COK: 'IN',
+	KHI: 'PK', LHE: 'PK', ISB: 'PK',
+	SYD: 'AU', MEL: 'AU', BNE: 'AU', PER: 'AU', ADL: 'AU', CBR: 'AU', OOL: 'AU', HBA: 'AU',
+	AKL: 'NZ', CHC: 'NZ', WLG: 'NZ',
+	LAX: 'US', SJC: 'US', SFO: 'US', SEA: 'US', PDX: 'US', SAN: 'US', SMF: 'US', SLC: 'US', LAS: 'US', PHX: 'US',
+	DEN: 'US', DFW: 'US', IAH: 'US', AUS: 'US', SAT: 'US', ORD: 'US', MDW: 'US', DTW: 'US', MSP: 'US', STL: 'US',
+	MCI: 'US', OMA: 'US', ATL: 'US', CLT: 'US', RDU: 'US', BWI: 'US', IAD: 'US', DCA: 'US', EWR: 'US', JFK: 'US',
+	LGA: 'US', BOS: 'US', PHL: 'US', PIT: 'US', CLE: 'US', CMH: 'US', IND: 'US', CVG: 'US', BNA: 'US', MEM: 'US',
+	MCO: 'US', TPA: 'US', MIA: 'US', FLL: 'US', MSY: 'US', HNL: 'US', ANC: 'US', BOI: 'US',
+	YYZ: 'CA', YVR: 'CA', YUL: 'CA', YYC: 'CA', YEG: 'CA', YOW: 'CA', YHZ: 'CA', YWG: 'CA', YQB: 'CA',
+	LHR: 'GB', LGW: 'GB', STN: 'GB', LTN: 'GB', LCY: 'GB', MAN: 'GB', BHX: 'GB', EDI: 'GB', GLA: 'GB', BRS: 'GB', LBA: 'GB', NCL: 'GB', BFS: 'GB',
+	CDG: 'FR', ORY: 'FR', LYS: 'FR', MRS: 'FR', NCE: 'FR', TLS: 'FR', LIL: 'FR',
+	FRA: 'DE', MUC: 'DE', BER: 'DE', DUS: 'DE', HAM: 'DE', STR: 'DE', CGN: 'DE', NUE: 'DE', LEJ: 'DE', HAJ: 'DE',
+	AMS: 'NL', RTM: 'NL', EIN: 'NL', BRU: 'BE', CRL: 'BE', ZRH: 'CH', GVA: 'CH', BSL: 'CH',
+	VIE: 'AT', SZG: 'AT', INN: 'AT', GRZ: 'AT', CPH: 'DK', BLL: 'DK', ARN: 'SE', GOT: 'SE', MMX: 'SE',
+	OSL: 'NO', BGO: 'NO', TRD: 'NO', HEL: 'FI', TLL: 'EE', TAY: 'EE', RIX: 'LV', LPX: 'LV', VNO: 'LT', KUN: 'LT',
+	WAW: 'PL', KRK: 'PL', GDN: 'PL', KTW: 'PL', WRO: 'PL', POZ: 'PL', PRG: 'CZ', BRQ: 'CZ', OSR: 'CZ',
+	BUD: 'HU', DEB: 'HU', OTP: 'RO', BBU: 'RO', CLJ: 'RO', TSR: 'RO', IAS: 'RO', SOF: 'BG', VAR: 'BG', BOJ: 'BG',
+	BEG: 'RS', INI: 'RS', ZAG: 'HR', SPU: 'HR', DBV: 'HR', LJU: 'SI', BTS: 'SK', TIA: 'AL', SKP: 'MK', SJJ: 'BA',
+	TGD: 'ME', PRN: 'XK', MLA: 'MT', LCA: 'CY', PFO: 'CY', KEF: 'IS', LUX: 'LU', DUB: 'IE', SNN: 'IE', ORK: 'IE',
+	MAD: 'ES', BCN: 'ES', AGP: 'ES', PMI: 'ES', SVQ: 'ES', VLC: 'ES', BIO: 'ES', IBZ: 'ES',
+	FCO: 'IT', MXP: 'IT', LIN: 'IT', VCE: 'IT', NAP: 'IT', BLQ: 'IT', CTA: 'IT', PMO: 'IT', BGY: 'IT', CIA: 'IT',
+	LIS: 'PT', OPO: 'PT', FAO: 'PT', ATH: 'GR', SKG: 'GR', HER: 'GR',
+	IST: 'TR', SAW: 'TR', ESB: 'TR', ADB: 'TR', AYT: 'TR', DXB: 'AE', AUH: 'AE', SHJ: 'AE', DOH: 'QA', KWI: 'KW', BAH: 'BH',
+	MCT: 'OM', RUH: 'SA', JED: 'SA', DMM: 'SA', TLV: 'IL', AMM: 'JO', BEY: 'LB', BGW: 'IQ', IKA: 'IR', THR: 'IR', MHD: 'IR',
+	CAI: 'EG', CMN: 'MA', ALG: 'DZ', TUN: 'TN', LOS: 'NG', ABV: 'NG', NBO: 'KE', MBA: 'KE', ADD: 'ET', ACC: 'GH', DAR: 'TZ', EBB: 'UG',
+	JNB: 'ZA', CPT: 'ZA', DUR: 'ZA',
+	GRU: 'BR', GIG: 'BR', CGH: 'BR', BSB: 'BR', CNF: 'BR', POA: 'BR', FOR: 'BR', MAO: 'BR', REC: 'BR', NAT: 'BR', FLN: 'BR',
+	EZE: 'AR', AEP: 'AR', COR: 'AR', MVD: 'UY', SCL: 'CL', LIM: 'PE', BOG: 'CO', MDE: 'CO', CLO: 'CO', UIO: 'EC', GYE: 'EC',
+	CCS: 'VE', ASU: 'PY', VVI: 'BO', GEO: 'GY', PBM: 'SR',
+	MEX: 'MX', CUN: 'MX', GDL: 'MX', MTY: 'MX', PTY: 'PA', SJO: 'CR', GUA: 'GT', SAL: 'SV', TGU: 'HN', MGA: 'NI', BZE: 'BZ',
+	SDQ: 'DO', PUJ: 'DO', SJU: 'PR', KIN: 'JM', POS: 'TT', BGI: 'BB', NAS: 'BS', GCM: 'KY', BDA: 'BM', HAV: 'CU'
+};
+
+let 节点国家映射缓存 = null;
+function 获取节点国家映射() {
+	if (节点国家映射缓存) return 节点国家映射缓存;
+	const 中文名表 = {}, 中文关键词表 = {}, 中文关键词列表 = [], 单词别名表 = {}, 多词别名列表 = [];
+	for (const [代码, [中文名, 别名列表]] of Object.entries(国家标注信息表)) {
+		中文名表[代码] = 中文名;
+		const 全部别名 = [中文名, ...(别名列表 || [])];
+		for (const 别名 of 全部别名) {
+			const 原词 = String(别名 || '').trim();
+			if (!原词) continue;
+			if (/[\u4e00-\u9fff]/.test(原词)) {
+				if (!中文关键词表[原词]) {
+					中文关键词表[原词] = 代码;
+					中文关键词列表.push(原词);
+				}
+			} else {
+				const 小写词 = 原词.toLowerCase();
+				if (小写词.includes(' ')) {
+					if (!多词别名列表.some(item => item.词 === 小写词)) 多词别名列表.push({ 词: 小写词, 代码 });
+				} else if (!单词别名表[小写词]) {
+					单词别名表[小写词] = 代码;
+				}
+			}
+		}
+	}
+	中文关键词列表.sort((a, b) => b.length - a.length);
+	多词别名列表.sort((a, b) => b.词.length - a.词.length);
+	节点国家映射缓存 = { 中文名表, 中文关键词表, 中文关键词列表, 单词别名表, 多词别名列表, Colo表: Colo标注映射 };
+	return 节点国家映射缓存;
+}
+
+function 标准化国家代码(代码) {
+	const 值 = String(代码 || '').trim().toUpperCase();
+	if (!值) return null;
+	if (值 === 'UK') return 'GB';
+	if (值 === 'EL') return 'GR';
+	return /^[A-Z]{2}$/.test(值) ? 值 : null;
+}
+
+function 生成国旗(代码) {
+	const 标准代码 = 标准化国家代码(代码);
+	if (!标准代码) return '';
+	return String.fromCodePoint(...标准代码.split('').map(字符 => 0x1F1E6 + 字符.charCodeAt(0) - 65));
+}
+
+function 从文本提取国旗代码(文本) {
+	const 字母 = [];
+	for (const 字符 of String(文本 || '')) {
+		const 码点 = 字符.codePointAt(0);
+		if (码点 >= 0x1F1E6 && 码点 <= 0x1F1FF) {
+			字母.push(String.fromCharCode(65 + 码点 - 0x1F1E6));
+			if (字母.length === 2) return 字母.join('');
+		} else {
+			字母.length = 0;
+		}
+	}
+	return null;
+}
+
+function 包含英文短语(文本, 短语) {
+	let 起始位置 = 0;
+	while ((起始位置 = 文本.indexOf(短语, 起始位置)) !== -1) {
+		const 前字符 = 起始位置 === 0 ? '' : 文本[起始位置 - 1];
+		const 后字符 = 文本[起始位置 + 短语.length] || '';
+		if (!/[a-z0-9]/.test(前字符) && !/[a-z0-9]/.test(后字符)) return true;
+		起始位置 += 1;
+	}
+	return false;
+}
+
+function 获取国家代码从文本(文本) {
+	const 原始文本 = String(文本 || '').trim();
+	if (!原始文本) return null;
+	const 映射 = 获取节点国家映射();
+	const 国旗代码 = 从文本提取国旗代码(原始文本);
+	if (国旗代码) return 标准化国家代码(国旗代码) || 国旗代码;
+	for (const 关键词 of 映射.中文关键词列表) {
+		if (原始文本.includes(关键词)) return 映射.中文关键词表[关键词];
+	}
+	const 小写文本 = 原始文本.toLowerCase();
+	for (const 项 of 映射.多词别名列表) {
+		if (包含英文短语(小写文本, 项.词)) return 项.代码;
+	}
+	const 英文词列表 = 原始文本.match(/[A-Za-z][A-Za-z0-9]*/g) || [];
+	for (const 词 of 英文词列表) {
+		const 小写词 = 词.toLowerCase();
+		const 别名命中 = 映射.单词别名表[小写词];
+		if (别名命中 && (小写词.length !== 3 || 词 === 词.toUpperCase())) return 别名命中;
+		const 大写词 = 词.toUpperCase();
+		if (/^[A-Z]{3}$/.test(词) && 映射.Colo表[大写词]) return 映射.Colo表[大写词];
+		if (/^[A-Z]{2}$/.test(词) && 映射.中文名表[大写词]) return 大写词;
+	}
+	const 整体大写 = 原始文本.toUpperCase();
+	if (/^[A-Z]{2}$/.test(整体大写) && 映射.中文名表[整体大写]) return 整体大写;
+	if (/^[A-Z]{3}$/.test(整体大写) && 映射.Colo表[整体大写]) return 映射.Colo表[整体大写];
+	return null;
+}
+
+function 获取Colo国家代码(值) {
+	const 原始值 = String(值 || '').trim();
+	if (!原始值) return null;
+	const 映射 = 获取节点国家映射();
+	const 大写值 = 原始值.toUpperCase();
+	if (映射.Colo表[大写值]) return 映射.Colo表[大写值];
+	const 标准代码 = 标准化国家代码(大写值);
+	if (标准代码 && 映射.中文名表[标准代码]) return 标准代码;
+	return null;
+}
+
+function 从主机提取国家代码(主机) {
+	const 原始主机 = String(主机 || '').trim().toLowerCase();
+	if (!原始主机) return null;
+	const 映射 = 获取节点国家映射();
+	let 主机名 = 原始主机;
+	if (主机名.includes('://')) 主机名 = 主机名.split('://')[1] || '';
+	const atIndex = 主机名.lastIndexOf('@');
+	if (atIndex > -1) 主机名 = 主机名.slice(atIndex + 1);
+	主机名 = 主机名.split(/[/?#]/)[0];
+	if (主机名.startsWith('[')) return null;
+	const 冒号位置 = 主机名.lastIndexOf(':');
+	if (冒号位置 > -1 && /^\d+$/.test(主机名.slice(冒号位置 + 1))) 主机名 = 主机名.slice(0, 冒号位置);
+	if (/^[\d.]+$/.test(主机名) || 主机名.includes(':')) return null;
+	const 首段 = 主机名.split('.')[0].toUpperCase();
+	if (/^[A-Z]{3}$/.test(首段) && 映射.Colo表[首段]) return 映射.Colo表[首段];
+	return null;
+}
+
+function 提取代理地址国家代码(文本) {
+	const 原始文本 = String(文本 || '');
+	if (!原始文本) return null;
+	const 文本候选 = [原始文本];
+	try {
+		const 解码文本 = decodeURIComponent(原始文本);
+		if (解码文本 !== 原始文本) 文本候选.push(解码文本);
+	} catch { }
+	const 匹配列表 = [];
+	const 模式列表 = [
+		/\$(?:socks5|http|https|turn|sstp):\/\/([^#\s]+)/ig,
+		/(?:[?&/]|^)proxyip[.=]([^&#\s/]+)/ig,
+		/(?:[?&/]|^)pyip=([^&#\s/]+)/ig,
+		/(?:[?&/]|^)ip=([^&#\s/]+)/ig
+	];
+	for (const 候选文本 of 文本候选) {
+		for (const 模式 of 模式列表) {
+			模式.lastIndex = 0;
+			let 匹配;
+			while ((匹配 = 模式.exec(候选文本)) !== null) 匹配列表.push(匹配[1]);
+		}
+	}
+	for (const 匹配值 of 匹配列表) {
+		let 解码值 = 匹配值;
+		try { 解码值 = decodeURIComponent(匹配值); } catch { }
+		const 代码 = 从主机提取国家代码(解码值);
+		if (代码) return 代码;
+	}
+	return null;
+}
+
+function 解析节点默认国家(request, url) {
+	const 参数值 = url?.searchParams?.get('nodeColo') || url?.searchParams?.get('nodeCountry');
+	if (参数值) {
+		const 参数代码 = 获取Colo国家代码(参数值) || 获取国家代码从文本(参数值);
+		if (参数代码) return 参数代码;
+	}
+	const colo = request?.cf?.colo;
+	if (colo) {
+		const Colo代码 = 获取Colo国家代码(colo);
+		if (Colo代码) return Colo代码;
+	}
+	const 城市代码 = 获取国家代码从文本(request?.cf?.city);
+	if (城市代码) return 城市代码;
+	return null;
+}
+
+function 获取节点国家代码({ 备注 = '', 原始备注 = '', 路径 = '', 默认国家 = null } = {}) {
+	const 去除链式代理备注 = 值 => String(值 || '').replace(/\$(?:socks5|http|https|turn|sstp):\/\/[^#\s]+/ig, ' ');
+	const 明确国家代码 = 获取国家代码从文本(去除链式代理备注(备注)) || 获取国家代码从文本(去除链式代理备注(原始备注));
+	if (明确国家代码) return 明确国家代码;
+	const 代理国家代码 = 提取代理地址国家代码(备注) || 提取代理地址国家代码(原始备注) || 提取代理地址国家代码(路径);
+	if (代理国家代码) return 代理国家代码;
+	if (默认国家) return 标准化国家代码(默认国家) || 默认国家;
+	return null;
+}
+
+function 添加国家标签到节点备注(备注, 国家代码) {
+	const 原始备注 = String(备注 || '').trim();
+	if (!国家代码) return 原始备注;
+	const 映射 = 获取节点国家映射();
+	const 标准代码 = 标准化国家代码(国家代码) || String(国家代码).trim().toUpperCase();
+	const 中文名 = 映射.中文名表[标准代码] || 标准代码;
+	const 国旗 = 生成国旗(标准代码);
+	const 标签 = 国旗 ? `${国旗} ${中文名}` : 中文名;
+	if (!原始备注) return 标签;
+	if (原始备注 === 中文名 || 原始备注.toUpperCase() === 标准代码) return 标签;
+	if ((国旗 && 原始备注.includes(国旗)) || 原始备注.includes(中文名)) return 原始备注;
+	return `${标签} | ${原始备注}`;
+}
+
+function 为订阅链接添加国家标签(订阅文本, 默认国家 = null) {
+	if (!订阅文本) return '';
+	return String(订阅文本).split(/\r?\n/).map(行内容 => {
+		if (!行内容.trim() || 行内容.trim().startsWith('#')) return 行内容;
+		const 井号位置 = 行内容.indexOf('#');
+		const 链接主体 = 井号位置 > -1 ? 行内容.slice(0, 井号位置) : 行内容;
+		const 原始备注 = 井号位置 > -1 ? 行内容.slice(井号位置 + 1) : '';
+		let 解码备注 = 原始备注;
+		try { 解码备注 = decodeURIComponent(原始备注); } catch { }
+		const 国家代码 = 获取节点国家代码({ 备注: 解码备注, 路径: 链接主体, 默认国家 });
+		if (!国家代码) return 行内容;
+		const 新备注 = 添加国家标签到节点备注(解码备注, 国家代码);
+		if (新备注 === 解码备注) return 行内容;
+		return `${链接主体}#${encodeURIComponent(新备注)}`;
+	}).join('\n');
 }
 
 function 识别运营商(request) {
